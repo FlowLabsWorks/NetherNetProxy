@@ -80,7 +80,7 @@ func main() {
 		log.Error("listen for LAN discovery", "error", err)
 		os.Exit(1)
 	}
-	m := &mux{conn: conn, log: log, ctx: ctx, peers: map[uint64]peerEntry{}, worlds: map[uint64]*world{},
+	m := &mux{conn: conn, log: log, ctx: ctx, peers: map[uint64]peerEntry{}, worlds: map[uint64]*world{}, rel: newReliability(),
 		sem: make(chan struct{}, maxNegotiations)}
 	go m.pruneLoop()
 
@@ -106,6 +106,8 @@ type mux struct {
 	peers  map[uint64]peerEntry // client network ID -> last address
 	worlds map[uint64]*world
 
+	rel *reliability
+
 	// sem bounds simultaneous connection setups; every setup allocates an ICE agent.
 	sem chan struct{}
 }
@@ -118,6 +120,8 @@ const (
 type peerEntry struct {
 	addr net.Addr
 	seen time.Time
+	// version is the discovery version of the client; above zero it takes reliable signals.
+	version uint64
 }
 
 // pruneLoop forgets clients that have not been heard from for a while.
@@ -161,7 +165,7 @@ func (m *mux) run() {
 			continue
 		}
 		m.mu.Lock()
-		m.peers[pk.sender] = peerEntry{addr: addr, seen: time.Now()}
+		m.peers[pk.sender] = peerEntry{addr: addr, seen: time.Now(), version: pk.version}
 		m.mu.Unlock()
 
 		switch pk.kind {
@@ -177,6 +181,13 @@ func (m *mux) run() {
 			m.mu.RLock()
 			w := m.worlds[pk.recipient]
 			m.mu.RUnlock()
+			if w != nil && pk.reliable {
+				// Acknowledge every copy, handle only the first one.
+				_, _ = m.conn.WriteTo(buildAck(w.id, pk.sender, pk.nonce, pk.sequence), addr)
+				if !m.rel.first(reliableKey{pk.sender, pk.nonce, pk.sequence}) {
+					continue
+				}
+			}
 			if w == nil || pk.data == "" || pk.data == "Ping" {
 				continue
 			}
@@ -186,6 +197,10 @@ func (m *mux) run() {
 				continue
 			}
 			w.onSignal(pk.sender, sig)
+		case pktAck:
+			m.rel.acknowledged(reliableKey{pk.sender, pk.nonce, pk.sequence})
+		default:
+			m.log.Debug("unknown discovery packet", "kind", pk.kind, "bytes", n, "from", addr.String())
 		}
 	}
 }
@@ -235,7 +250,7 @@ func (w *world) refreshLoop(ctx context.Context) {
 }
 
 func (w *world) refresh() {
-	url := infoURL(w.cfg.Host, w.cfg.Port)
+	url := infoURL(w.cfg)
 	info, err := fetchInfo(url)
 	if err != nil {
 		w.log.Warn("server info unavailable", "url", url, "error", err)
@@ -269,6 +284,10 @@ func (w *world) sendSignal(peer uint64, s signal) {
 		w.log.Warn("LAN message exceeds 1140 bytes; clients may drop it", "bytes", len(text), "type", s.typ)
 	}
 	w.log.Debug("signal out", "type", s.typ, "bytes", len(text))
+	if entry.version > 0 {
+		w.m.rel.send(w.m.conn, addr, w.id, peer, text)
+		return
+	}
 	_, _ = w.m.conn.WriteTo(buildMessage(w.id, peer, text), addr)
 }
 

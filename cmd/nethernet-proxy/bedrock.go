@@ -4,7 +4,8 @@ package main
 // believe it has joined a world, followed by a Transfer packet to the real server.
 //
 // The packets below the console needs before it processes a Transfer were recorded from a
-// working session (Minecraft 1.26.60, protocol 2225) and are replayed as templates. Only the
+// working session (Minecraft 1.26.60, protocol 2225; NetworkSettings extended for 26.70,
+// protocol 2259) and are replayed as templates. Only the
 // Transfer packet is built dynamically. Nothing from the Login packet is trusted or stored.
 
 import (
@@ -51,10 +52,10 @@ const (
 // Server packet payloads recorded from a working session. The StartGame world name is
 // "transfer" (same length as the recorded name, so the layout is unchanged).
 var (
-	tplNetworkSettings = mustHex("00010000000000000000") // threshold 256, flate, no throttling
-	tplPlayStatusOK    = mustHex("00000000")             // LoginSuccess
-	tplPlayStatusSpawn = mustHex("00000003")             // PlayerSpawn
-	tplPacksInfo       = make([]byte, 22)                // no packs, nothing forced
+	tplNetworkSettings = mustHex("0001000000000000000000") // threshold 256, flate, no throttling, default SCTP recovery
+	tplPlayStatusOK    = mustHex("00000000")               // LoginSuccess
+	tplPlayStatusSpawn = mustHex("00000003")               // PlayerSpawn
+	tplPacksInfo       = make([]byte, 22)                  // no packs, nothing forced
 	tplPackStack       = mustHex("00082464333463666134622d326164312d343533642d613064622d36363862343239613365613007312e32362e3430002462343163323738352d633531322d346134392d616635362d33613837616664343763353707312e32312e3330002461346466306362332d313762652d343136332d383864372d66636637303032623933356407312e32312e3230002464313961646666652d613265312d346230322d383433362d63613435383333363863383907312e32312e3130002438356435363033642d323832342d346232312d383034342d33346634343166346663653106312e32312e30002465393737636431332d306131312d343631382d393666622d30336466653963343336303807312e32302e3630002430363734373231632d613061612d343161312d396261382d31656433336561336537656407312e32302e3530002430666261343036332d646261312d343238312d396238392d66663933393036353335333005312e302e300007312e32362e3630010000000763616d65726173010000")
 	tpl313             = mustHex("0a00090a70726f636573736f72730a00090e74656d706c6174655f706f6f6c730a0009076a6967736177730a00090e7374727563747572655f736574730a0000")
 	tpl337             = mustHex("00000000")
@@ -170,13 +171,27 @@ func decodeBatch(data []byte, compressed bool) ([]frame, error) {
 	return frames, nil
 }
 
-func transferPayload(host string, port uint16) []byte {
+// protocol2670 is the protocol of Minecraft 26.70. From this version on NetworkSettings ends with
+// an SCTP recovery profile and Transfer with an optional block of transfer screen settings.
+const protocol2670 = 2259
+
+func networkSettingsPayload(protocol uint32) []byte {
+	if protocol < protocol2670 {
+		return tplNetworkSettings[:len(tplNetworkSettings)-1] // without the SCTP recovery profile
+	}
+	return tplNetworkSettings
+}
+
+func transferPayload(host string, port uint16, protocol uint32) []byte {
 	var b bytes.Buffer
 	putUvarint32(&b, uint32(len(host)))
 	b.WriteString(host)
 	_ = binary.Write(&b, binary.LittleEndian, port)
 	b.WriteByte(0) // reload world
 	b.WriteByte(0) // no gathering join info
+	if protocol >= protocol2670 {
+		b.WriteByte(0) // no transfer screen settings
+	}
 	return b.Bytes()
 }
 
@@ -194,6 +209,7 @@ func serveTransfer(conn packetConn, host string, port uint16, log *slog.Logger, 
 	defer timer.Stop()
 
 	compressed := false
+	var protocol uint32 // as announced by the console
 	send := func(frames ...frame) error {
 		b, err := encodeBatch(frames, compressed)
 		if err != nil {
@@ -224,10 +240,11 @@ func serveTransfer(conn packetConn, host string, port uint16, log *slog.Logger, 
 			switch f.id {
 			case idRequestNetworkSettings:
 				if len(f.payload) >= 4 {
-					log.Info("client protocol", "protocol", binary.BigEndian.Uint32(f.payload))
+					protocol = binary.BigEndian.Uint32(f.payload)
+					log.Info("client protocol", "protocol", protocol)
 				}
 				// Sent in the old format, compression applies to everything after it.
-				if err := send(frame{idNetworkSettings, tplNetworkSettings}); err != nil {
+				if err := send(frame{idNetworkSettings, networkSettingsPayload(protocol)}); err != nil {
 					return err
 				}
 				compressed = true
@@ -272,7 +289,7 @@ func serveTransfer(conn packetConn, host string, port uint16, log *slog.Logger, 
 					return err
 				}
 			case idSetLocalPlayerAsInitialised:
-				if err := send(frame{idTransfer, transferPayload(host, port)}); err != nil {
+				if err := send(frame{idTransfer, transferPayload(host, port, protocol)}); err != nil {
 					return err
 				}
 				time.Sleep(3 * time.Second) // let the console process it before we hang up

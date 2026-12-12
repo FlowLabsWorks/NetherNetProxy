@@ -6,6 +6,19 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-12
+
+### Added
+
+- Support for Minecraft 26.70 (protocol 2259); older clients are served as before.
+- `"https": true` per server, for servers behind a TLS proxy. Consoles since 26.70 only join such
+  servers, see "Server setup" in the README.
+
+### Fixed
+
+- 26.70 consoles listed the worlds but could not join: they send their LAN signals in a new packet
+  that has to be acknowledged.
+
 ## [0.1.0] - 2026-11-29
 
 First version, after the pre-releases 0.1.0-rc1 and 0.1.0-rc2.
@@ -40,5 +53,6 @@ First version, after the pre-releases 0.1.0-rc1 and 0.1.0-rc2.
   see the compatibility table in the README. IPv4 only.
 - The replayed handshake packets are recordings of one protocol version; see `docs/UPDATING.md`.
 
-[Unreleased]: https://github.com/FlowLabsWorks/NetherNetProxy/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/FlowLabsWorks/NetherNetProxy/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/FlowLabsWorks/NetherNetProxy/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/FlowLabsWorks/NetherNetProxy/releases/tag/v0.1.0
