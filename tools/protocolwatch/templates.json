@@ -1,5 +1,5 @@
 {
-  "NetworkSettingsPacket": "00010000000000000000",
+  "NetworkSettingsPacket": "0001000000000000000000",
   "PlayStatusPacket": "00000000",
   "PlayStatusPacket#spawn": "00000003",
   "ResourcePacksInfoPacket": "00000000000000000000000000000000000000000000",

@@ -25,6 +25,9 @@ type WorldConfig struct {
 	Name string `json:"name,omitempty"` // only for logs; default "host:port"
 	Host string `json:"host,omitempty"` // overrides Config.Host
 	Port uint16 `json:"port"`           // server-port of the server (TCP signaling, also the transfer target)
+	// HTTPS asks for the server info over TLS. Minecraft 26.70 consoles only connect to servers
+	// that offer it (Bedrock speaks plain HTTP, so a TLS proxy has to sit in front of it).
+	HTTPS bool `json:"https,omitempty"`
 }
 
 // serverInfo is the answer of GET /v1/join on a NetherNet Bedrock server.
@@ -118,8 +121,12 @@ func resolveConfig(path string, explicit bool, servers []string) (Config, error)
 
 const infoTimeout = 8 * time.Second
 
-func infoURL(host string, port uint16) string {
-	return "http://" + net.JoinHostPort(host, strconv.Itoa(int(port))) + "/v1/join"
+func infoURL(w WorldConfig) string {
+	scheme := "http://"
+	if w.HTTPS {
+		scheme = "https://"
+	}
+	return scheme + net.JoinHostPort(w.Host, strconv.Itoa(int(w.Port))) + "/v1/join"
 }
 
 // fetchInfo asks a NetherNet server for its public info (name, version, level, players).
@@ -145,7 +152,7 @@ func fetchInfo(url string) (serverInfo, error) {
 func checkServers(cfg Config, out io.Writer) int {
 	code := 0
 	for _, w := range cfg.Worlds {
-		info, err := fetchInfo(infoURL(w.Host, w.Port))
+		info, err := fetchInfo(infoURL(w))
 		addr := net.JoinHostPort(w.Host, strconv.Itoa(int(w.Port)))
 		if err != nil {
 			fmt.Fprintf(out, "FAIL  %-30s %v\n", addr, err)

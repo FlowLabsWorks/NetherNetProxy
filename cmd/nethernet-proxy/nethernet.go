@@ -2,8 +2,9 @@ package main
 
 // A small NetherNet implementation: only what a LAN host needs.
 //
-//   - LAN discovery (UDP 7551): AES-ECB + HMAC sealed packets (Request / Response / Message),
-//     the "ServerData" world card and the signaling message format.
+//   - LAN discovery (UDP 7551): AES-ECB + HMAC sealed packets (Request / Response / Message,
+//     since 26.70 also Reliable / Acknowledgement), the "ServerData" world card and the
+//     signaling message format.
 //   - Answering a WebRTC offer from a client without identity: see session.go and icelite.go.
 //
 // The wire formats follow the NetherNet notes of df-mc/nethernet-spec and the behaviour of
@@ -29,7 +30,13 @@ const (
 	pktRequest  uint16 = 0
 	pktResponse uint16 = 1
 	pktMessage  uint16 = 2
+	pktReliable uint16 = 3 // a Message that is repeated until it is acknowledged
+	pktAck      uint16 = 4
 )
+
+// discoveryVersion follows the sender ID. Clients since 26.70 write 1, understand pktReliable
+// and use it for their signals; older ones write 0 and ignore the field.
+const discoveryVersion uint64 = 1
 
 // discoveryKey is derived from the application ID 0xdeadbeef used by all vanilla clients.
 var discoveryKey = sha256.Sum256(binary.LittleEndian.AppendUint64(nil, 0xdeadbeef))
@@ -47,14 +54,17 @@ func ecbCrypt(src []byte, encrypt bool) []byte {
 	return dst
 }
 
+// packetPayload is a packet before encryption: length, kind, sender, version, body.
+func packetPayload(kind uint16, sender uint64, body []byte) []byte {
+	payload := binary.LittleEndian.AppendUint16(nil, uint16(20+len(body)))
+	payload = binary.LittleEndian.AppendUint16(payload, kind)
+	payload = binary.LittleEndian.AppendUint64(payload, sender)
+	payload = binary.LittleEndian.AppendUint64(payload, discoveryVersion)
+	return append(payload, body...)
+}
+
 func sealPacket(kind uint16, sender uint64, body []byte) []byte {
-	var buf bytes.Buffer
-	_ = binary.Write(&buf, binary.LittleEndian, kind)
-	_ = binary.Write(&buf, binary.LittleEndian, sender)
-	buf.Write(make([]byte, 8))
-	buf.Write(body)
-	payload := binary.LittleEndian.AppendUint16(nil, uint16(buf.Len()+2))
-	payload = append(payload, buf.Bytes()...)
+	payload := packetPayload(kind, sender, body)
 
 	pad := aes.BlockSize - len(payload)%aes.BlockSize // PKCS#7
 	padded := append(append([]byte(nil), payload...), bytes.Repeat([]byte{byte(pad)}, pad)...)
@@ -67,8 +77,12 @@ func sealPacket(kind uint16, sender uint64, body []byte) []byte {
 type discoveryPacket struct {
 	kind      uint16
 	sender    uint64
-	recipient uint64 // messages only
+	version   uint64
+	recipient uint64 // messages and acknowledgements
 	data      string // messages only
+	// nonce and sequence identify a reliably sent message and its acknowledgement.
+	reliable        bool
+	nonce, sequence uint64
 }
 
 func openPacket(b []byte) (discoveryPacket, error) {
@@ -93,23 +107,51 @@ func openPacket(b []byte) (discoveryPacket, error) {
 	r := bytes.NewReader(payload[2:])
 	_ = binary.Read(r, binary.LittleEndian, &pk.kind)
 	_ = binary.Read(r, binary.LittleEndian, &pk.sender)
-	_, _ = r.Seek(8, io.SeekCurrent)
-	if pk.kind == pktMessage {
-		var n uint32
-		if err := binary.Read(r, binary.LittleEndian, &pk.recipient); err != nil {
+	_ = binary.Read(r, binary.LittleEndian, &pk.version)
+	switch pk.kind {
+	case pktMessage:
+		return pk, pk.readMessage(r)
+	case pktReliable, pktAck:
+		for _, v := range []*uint64{&pk.recipient, &pk.nonce, &pk.sequence} {
+			if err := binary.Read(r, binary.LittleEndian, v); err != nil {
+				return pk, err
+			}
+		}
+		if pk.kind == pktAck {
+			return pk, nil
+		}
+		// The rest is a complete Message payload of the same sender.
+		var inner struct {
+			Length, Kind    uint16
+			Sender, Version uint64
+		}
+		if err := binary.Read(r, binary.LittleEndian, &inner); err != nil {
 			return pk, err
 		}
-		if err := binary.Read(r, binary.LittleEndian, &n); err != nil {
-			return pk, err
+		if inner.Kind != pktMessage || inner.Sender != pk.sender {
+			return pk, errors.New("bad reliable packet")
 		}
-		rest, _ := io.ReadAll(r)
-		// Vanilla may write more than the declared length; the signal simply continues.
-		pk.data = string(rest)
-		if int(n) > len(rest) {
-			return pk, errors.New("message shorter than declared")
-		}
+		pk.kind, pk.reliable = pktMessage, true
+		return pk, pk.readMessage(r)
 	}
 	return pk, nil
+}
+
+func (pk *discoveryPacket) readMessage(r *bytes.Reader) error {
+	var n uint32
+	if err := binary.Read(r, binary.LittleEndian, &pk.recipient); err != nil {
+		return err
+	}
+	if err := binary.Read(r, binary.LittleEndian, &n); err != nil {
+		return err
+	}
+	rest, _ := io.ReadAll(r)
+	// Vanilla may write more than the declared length; the signal simply continues.
+	pk.data = string(rest)
+	if int(n) > len(rest) {
+		return errors.New("message shorter than declared")
+	}
+	return nil
 }
 
 func buildResponse(sender uint64, card []byte) []byte {
@@ -120,11 +162,29 @@ func buildResponse(sender uint64, card []byte) []byte {
 	return sealPacket(pktResponse, sender, body)
 }
 
-func buildMessage(sender, recipient uint64, data string) []byte {
+func messageBody(recipient uint64, data string) []byte {
 	body := binary.LittleEndian.AppendUint64(nil, recipient)
 	body = binary.LittleEndian.AppendUint32(body, uint32(len(data)))
-	body = append(body, data...)
-	return sealPacket(pktMessage, sender, body)
+	return append(body, data...)
+}
+
+func buildMessage(sender, recipient uint64, data string) []byte {
+	return sealPacket(pktMessage, sender, messageBody(recipient, data))
+}
+
+func reliableHeader(recipient, nonce, sequence uint64) []byte {
+	b := binary.LittleEndian.AppendUint64(nil, recipient)
+	b = binary.LittleEndian.AppendUint64(b, nonce)
+	return binary.LittleEndian.AppendUint64(b, sequence)
+}
+
+func buildReliable(sender, recipient, nonce, sequence uint64, data string) []byte {
+	inner := packetPayload(pktMessage, sender, messageBody(recipient, data))
+	return sealPacket(pktReliable, sender, append(reliableHeader(recipient, nonce, sequence), inner...))
+}
+
+func buildAck(sender, recipient, nonce, sequence uint64) []byte {
+	return sealPacket(pktAck, sender, reliableHeader(recipient, nonce, sequence))
 }
 
 // serverCard is the "ServerData" world card shown in the LAN list (version 7).
