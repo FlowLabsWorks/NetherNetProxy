@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-12
+
 ### Added
 
 - Support for Minecraft 26.70 (protocol 2259); older clients are served as before.
@@ -51,5 +53,6 @@ First version, after the pre-releases 0.1.0-rc1 and 0.1.0-rc2.
   see the compatibility table in the README. IPv4 only.
 - The replayed handshake packets are recordings of one protocol version; see `docs/UPDATING.md`.
 
-[Unreleased]: https://github.com/FlowLabsWorks/NetherNetProxy/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/FlowLabsWorks/NetherNetProxy/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/FlowLabsWorks/NetherNetProxy/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/FlowLabsWorks/NetherNetProxy/releases/tag/v0.1.0
