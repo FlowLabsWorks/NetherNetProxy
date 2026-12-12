@@ -348,7 +348,7 @@ The table shows what was actually tried; "not yet tested" means exactly that.
 | 0.1.0-rc2 | 26.60 (PC) | 1.26.60 | 2225 | not yet tested | ✔ (server 1.26.60) |
 | 0.1.0 | 26.66 | 1.26.61 | 2225 | ✔ | ✔ |
 | 0.2.0 | 26.70 | 1.26.70 (behind HTTPS) | 2259 | ✔ | ✔ |
-| 0.2.1 | 26.70 | 1.26.70 (behind HTTPS) | 2259 | not yet tested | not yet tested |
+| 0.2.1 | 26.70 | 1.26.70 (behind HTTPS) | 2259 | ✔ | ✔ |
 
 - ✔ means the console or PC joined a server through the proxy and arrived on the real server.
 - 0.1.0-rc2 only updates dependencies (`golang.org/x/crypto`, `golang.org/x/sys`); no code of the
