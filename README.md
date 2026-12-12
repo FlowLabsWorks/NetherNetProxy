@@ -96,10 +96,18 @@ curl http://minecraft.example.com:19132/v1/join
 
 ### HTTPS for 26.70 consoles
 
-Since Minecraft 26.70 a console connects to the server's signaling port with **HTTPS only**, and only
-accepts a certificate from a public authority (an Xbox rejected a self-signed one). The Dedicated
-Server speaks plain HTTP, so a TLS proxy has to sit in front of it. This has nothing to do with
-NetherNetProxy: without it such a console cannot join the server at all.
+Since Minecraft 26.70, **some devices need HTTPS** to reach a server. The Dedicated Server itself
+speaks plain HTTP only, so a TLS proxy has to sit in front of it. This has nothing to do with
+NetherNetProxy: a device that insists on HTTPS cannot join such a server at all without one.
+
+As of **12 December 2026** devices do not all behave the same way, and this may change with any update:
+
+- An **Xbox** on 26.70 connects with HTTPS only.
+- Other devices, for example an **Android tablet**, do not behave like the Xbox. Do not conclude from
+  one device that another one will work: try every device you use.
+- A **self-signed certificate is not enough** (an Xbox closes the connection). Use a certificate from a
+  public authority such as Let's Encrypt, issued for the host name the devices connect to. Note that
+  public certificates are listed in Certificate Transparency logs, so that name becomes public.
 
 You need a host name that points to the server and a certificate for it (for example from
 Let's Encrypt, `certbot certonly --nginx -d minecraft.example.com`). Then let the server listen on
