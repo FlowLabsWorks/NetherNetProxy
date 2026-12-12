@@ -2,7 +2,8 @@
 
 This document describes what happens between a console and NetherNetProxy, layer by layer,
 and the pitfalls that cost time while building it. Everything was observed against Minecraft
-Bedrock 26.60 (protocol 2225); treat details as "worked there", not as a specification.
+Bedrock 26.60 (protocol 2225) and 26.70 (protocol 2259); treat details as "worked there", not as a
+specification.
 
 ## 1. LAN discovery (UDP 7551)
 
@@ -10,7 +11,7 @@ Clients broadcast a *Request*; every host answers with a *Response* that carries
 All packets are sealed the same way:
 
 ```
-HMAC-SHA256(32 bytes) || AES-256-ECB, PKCS#7( uint16 length | uint16 type | uint64 sender | 8 zero bytes | body )
+HMAC-SHA256(32 bytes) || AES-256-ECB, PKCS#7( uint16 length | uint16 type | uint64 sender | uint64 version | body )
 key = SHA-256( little-endian uint64 0xdeadbeef )          # the "application ID" of vanilla
 ```
 
@@ -19,6 +20,12 @@ key = SHA-256( little-endian uint64 0xdeadbeef )          # the "application ID"
 | 0 request | empty |
 | 1 response | `uint32 length` + **hex text** of the world card |
 | 2 message | `uint64 recipient` + `uint32 length` + signaling text (≤ ~1140 bytes) |
+| 3 reliable | `uint64 recipient`, `nonce`, `sequence` + a complete message payload (type 2) |
+| 4 acknowledgement | `uint64 recipient`, `nonce`, `sequence` |
+
+The version after the sender ID is 1 since 26.70 and 0 before. A 26.70 console sends its signals as
+type 3 and repeats them until it gets type 4 back; the proxy answers such clients the same way
+(`cmd/nethernet-proxy/reliable.go`). Older clients ignore type 3 and get plain messages.
 
 The world card (*ServerData*, version 7) holds server name, protocol, version, level name, player
 counts, game mode, two "accepts online / self-signed auth" flags, a nonce and the connection type
@@ -66,7 +73,7 @@ Transfer earlier is silently ignored. The proxy therefore plays a minimal server
 
 | console → proxy | proxy → console |
 | --- | --- |
-| `RequestNetworkSettings` (193) | `NetworkSettings` (143): flate, threshold 256 |
+| `RequestNetworkSettings` (193) | `NetworkSettings` (143): flate, threshold 256 (one byte longer for 26.70) |
 | `Login` (1) – ignored on purpose | `PlayStatus` login success (2), `ResourcePacksInfo` (6) |
 | `ClientCacheStatus` (129) | |
 | `ResourcePackClientResponse` (8) "all downloaded" | `ResourcePackStack` (7) |
@@ -76,14 +83,15 @@ Transfer earlier is silently ignored. The proxy therefore plays a minimal server
 
 Packet 8 starts with a varuint response code: 0 refused, 1 send packs, 2 all packs downloaded,
 3 stack finished (followed by the name as a string). Everything except the Transfer packet is a
-byte-for-byte template recorded from a working session. The `Login` packet is never parsed or
+byte-for-byte template recorded from a working session (26.70 adds one byte to `NetworkSettings` and
+to `Transfer`). The `Login` packet is never parsed or
 stored; the real server authenticates the player after the transfer.
 
 ## 5. After the transfer
 
 The console leaves the proxy and joins `host:port` from the Transfer packet like any remote server:
 `GET /v1/join`, `POST /v1/join/<id>` with its own identity over HTTP, then DTLS/SCTP straight to the
-server's UDP range. The proxy hangs up three seconds after sending the Transfer packet.
+server's UDP range. A 26.70 console does the two requests over **HTTPS only** (see the README). The proxy hangs up three seconds after sending the Transfer packet.
 
 ## Pitfalls (short)
 

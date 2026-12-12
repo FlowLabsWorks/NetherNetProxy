@@ -66,7 +66,7 @@ row, which is by design – [why](#why-the-join-happens-twice-by-design). Detail
 
 | What | Needed |
 | --- | --- |
-| Bedrock Dedicated Server | `transport=nethernet`, reachable **directly from the console** (see below) |
+| Bedrock Dedicated Server | `transport=nethernet`, reachable **directly from the console** (see below); for 26.70 consoles with [HTTPS in front of it](#https-for-2670-consoles) |
 | Proxy host | any always-on machine **in the same LAN / broadcast domain as the consoles** (a Raspberry Pi is plenty); UDP **7551** free; can reach the server's TCP `server-port` |
 | Console | nothing – no DNS, no account, no settings |
 | To build | Go 1.25+ (or Docker, or a release binary) |
@@ -93,6 +93,43 @@ Quick test from any machine – a JSON answer means the server speaks NetherNet:
 curl http://minecraft.example.com:19132/v1/join
 # {"name":"My Server","protocol":2225,"version":"1.26.60","level":"SURVIVAL","players":0,"maxPlayers":2,"gameType":0}
 ```
+
+### HTTPS for 26.70 consoles
+
+Since Minecraft 26.70 a console connects to the server's signaling port with **HTTPS only**, and only
+accepts a certificate from a public authority (an Xbox rejected a self-signed one). The Dedicated
+Server speaks plain HTTP, so a TLS proxy has to sit in front of it. This has nothing to do with
+NetherNetProxy: without it such a console cannot join the server at all.
+
+You need a host name that points to the server and a certificate for it (for example from
+Let's Encrypt, `certbot certonly --nginx -d minecraft.example.com`). Then let the server listen on
+the loopback address only, which leaves the UDP game ports as they are:
+
+```properties
+# server.properties
+server-ip=127.0.0.1
+```
+
+and let nginx take over the same TCP port on the public address:
+
+```nginx
+server {
+    listen 203.0.113.10:19132 ssl;      # the server's public address and server-port
+    server_name minecraft.example.com;
+    ssl_certificate     /etc/letsencrypt/live/minecraft.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/minecraft.example.com/privkey.pem;
+    location / {
+        proxy_pass http://127.0.0.1:19132;
+        proxy_set_header Host $http_host;
+        proxy_read_timeout 90s;
+    }
+}
+```
+
+Reload nginx, restart the server and set `"https": true` for it in the proxy's
+[configuration](#3-configure). Check with `curl https://minecraft.example.com:19132/v1/join`.
+Note that plain HTTP no longer works on that port afterwards, and that players who add the server by
+address have to use the name in the certificate.
 
 ## 2. Install
 
@@ -169,6 +206,7 @@ For a permanent setup use a JSON file (`config.json` next to the binary, or `-co
 | `host` | host of the servers below (a world can override it) | – |
 | `worlds[].port` | the server's `server-port` (TCP signaling, also the transfer target) | – |
 | `worlds[].host` | host for this world only | `host` |
+| `worlds[].https` | ask the server for its info over HTTPS (see [HTTPS](#https-for-2670-consoles)) | `false` |
 | `worlds[].name` | label for the log only | `host:port` |
 | `bind` | UDP address for LAN discovery | `:7551` |
 
@@ -273,6 +311,7 @@ Run with `-v` (and `-dump` if needed) and watch the log.
 | Worlds appear, join returns to the menu | the console cannot reach the server directly: check the TCP `server-port`, the UDP `server-udp-ports` range and that the console can resolve the host name |
 | Log shows `negotiation failed` | network problem between console and proxy (UDP blocked, several network interfaces); the message names the phase (ICE / DTLS / SCTP) |
 | `negotiation failed … list network interfaces` or `no usable local IPv4 address` | the proxy cannot see a usable address: it has no IPv4 address outside loopback / docker / bridge interfaces, or a sandbox blocks netlink sockets (the shipped unit allows `AF_NETLINK`; keep it if you tighten `RestrictAddressFamilies`) |
+| Join fails right after the first connection screen; the log says `console transferred` but the server sees no player | a 26.70 console needs [HTTPS](#https-for-2670-consoles) with a publicly trusted certificate on the server |
 | Join hangs after a Minecraft update; log stops after `StartGame` | the replayed packets no longer match the new version – see [docs/UPDATING.md](docs/UPDATING.md) |
 | Service does not start | `journalctl -u nethernet-proxy`; usually a config error (the message names the problem) or UDP 7551 already in use |
 
@@ -301,6 +340,7 @@ The table shows what was actually tried; "not yet tested" means exactly that.
 | 0.1.0-rc1 | 26.60 | 1.26.60, 1.26.61 | 2225 | ✔ (server 1.26.60) | ✔ (servers 1.26.60 and 1.26.61) |
 | 0.1.0-rc2 | 26.60 (PC) | 1.26.60 | 2225 | not yet tested | ✔ (server 1.26.60) |
 | 0.1.0 | 26.66 | 1.26.61 | 2225 | ✔ | ✔ |
+| unreleased | 26.70 | 1.26.70 (behind HTTPS) | 2259 | ✔ | not yet tested |
 
 - ✔ means the console or PC joined a server through the proxy and arrived on the real server.
 - 0.1.0-rc2 only updates dependencies (`golang.org/x/crypto`, `golang.org/x/sys`); no code of the

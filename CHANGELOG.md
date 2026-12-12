@@ -6,6 +6,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Support for Minecraft 26.70 (protocol 2259); older clients are served as before.
+- `"https": true` per server, for servers behind a TLS proxy. Consoles since 26.70 only join such
+  servers, see "Server setup" in the README.
+
+### Fixed
+
+- 26.70 consoles listed the worlds but could not join: they send their LAN signals in a new packet
+  that has to be acknowledged.
+
 ## [0.1.0] - 2026-11-29
 
 First version, after the pre-releases 0.1.0-rc1 and 0.1.0-rc2.

@@ -3,7 +3,8 @@
 The proxy is independent of the game version in almost every respect: the LAN card is read from the
 real server, and the client's protocol number is not checked. The one version-dependent part is the
 set of **server packets replayed before the Transfer** (`tpl*` constants in `cmd/nethernet-proxy/bedrock.go`). They were
-recorded from Minecraft Bedrock 26.60 (protocol 2225).
+recorded from Minecraft Bedrock 26.60 (protocol 2225); `NetworkSettings` and `Transfer` follow the
+26.70 layout (protocol 2259) for clients that announce it.
 
 ## Early warning: the protocol watch
 
