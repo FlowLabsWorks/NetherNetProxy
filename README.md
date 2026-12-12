@@ -106,8 +106,7 @@ As of **12 December 2026** devices do not all behave the same way, and this may 
 - Other devices, for example an **Android tablet**, do not behave like the Xbox. Do not conclude from
   one device that another one will work: try every device you use.
 - A **self-signed certificate is not enough** (an Xbox closes the connection). Use a certificate from a
-  public authority such as Let's Encrypt, issued for the host name the devices connect to. Note that
-  public certificates are listed in Certificate Transparency logs, so that name becomes public.
+  public authority, for example Let's Encrypt, issued for the host name the devices connect to.
 
 You need a host name that points to the server and a certificate for it (for example from
 Let's Encrypt, `certbot certonly --nginx -d minecraft.example.com`). Then let the server listen on
