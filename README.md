@@ -231,7 +231,12 @@ seconds, so the cards always match the real server. `-server` and the file can b
 
 ## 4. Run
 
-**Try it in a terminal** (Ctrl+C stops it; on Windows allow UDP 7551 in the firewall when asked):
+**Firewall on the proxy host:** UDP 7551 is only the discovery. For each join the proxy opens
+another, **random UDP port**, and the console connects to it. If the host runs a firewall, allow
+incoming UDP from your LAN on all ports, otherwise the worlds appear but every join fails with
+`no connectivity check received`. In a container, use host networking.
+
+**Try it in a terminal** (Ctrl+C stops it; on Windows allow the program in the firewall when asked):
 
 ```sh
 ./nethernet-proxy -server minecraft.example.com:19132
@@ -304,7 +309,8 @@ change between versions. A workflow checks Mojang's published protocol documenta
 hours and opens an issue when a packet the proxy uses changes, saying whether the recorded packets
 are affected. See [docs/UPDATING.md](docs/UPDATING.md).
 
-**Can I run it on Windows?** Yes, there is a `windows-amd64` build. Allow UDP 7551 in the firewall.
+**Can I run it on Windows?** Yes, there is a `windows-amd64` build. Allow the program in the Windows
+firewall (incoming UDP, not only port 7551).
 
 ## Troubleshooting
 
@@ -316,6 +322,7 @@ Run with `-v` (and `-dump` if needed) and watch the log.
 | `-check` says `FAIL … timeout / refused` | the server's TCP `server-port` is blocked or the host name is wrong |
 | No LAN worlds on the console | proxy host and console are not in the same broadcast domain (guest Wi-Fi, "AP isolation", VLANs), or UDP 7551 is blocked; log should say `world announced` for each server |
 | Worlds appear, join returns to the menu | the console cannot reach the server directly: check the TCP `server-port`, the UDP `server-udp-ports` range and that the console can resolve the host name |
+| `negotiation failed … no connectivity check received` | the console's packets do not reach the proxy's per-join UDP port: a [firewall on the proxy host](#4-run) that only allows 7551, a container without host networking, or client isolation in the network |
 | Log shows `negotiation failed` | network problem between console and proxy (UDP blocked, several network interfaces); the message names the phase (ICE / DTLS / SCTP) |
 | `negotiation failed … list network interfaces` or `no usable local IPv4 address` | the proxy cannot see a usable address: it has no IPv4 address outside loopback / docker / bridge interfaces, or a sandbox blocks netlink sockets (the shipped unit allows `AF_NETLINK`; keep it if you tighten `RestrictAddressFamilies`) |
 | Join fails right after the first connection screen; the log says `console transferred` but the server sees no player | a 26.70 console needs [HTTPS](#https-for-2670-consoles) with a publicly trusted certificate on the server |

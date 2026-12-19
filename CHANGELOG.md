@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- README: a firewall on the proxy host has to allow the random UDP port of each join, not only 7551.
+
 ## [0.2.1] - 2026-12-12
 
 ### Changed
