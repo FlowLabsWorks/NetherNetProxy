@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-31
+
 ### Added
 
 - `-suffix` flag and `suffix` config key: text appended to every world name in the LAN list.
@@ -70,7 +72,8 @@ First version, after the pre-releases 0.1.0-rc1 and 0.1.0-rc2.
   see the compatibility table in the README. IPv4 only.
 - The replayed handshake packets are recordings of one protocol version; see `docs/UPDATING.md`.
 
-[Unreleased]: https://github.com/FlowLabsWorks/NetherNetProxy/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/FlowLabsWorks/NetherNetProxy/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/FlowLabsWorks/NetherNetProxy/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/FlowLabsWorks/NetherNetProxy/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/FlowLabsWorks/NetherNetProxy/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/FlowLabsWorks/NetherNetProxy/releases/tag/v0.1.0
