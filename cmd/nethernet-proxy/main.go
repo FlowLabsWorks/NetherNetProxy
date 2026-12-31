@@ -49,6 +49,7 @@ func main() {
 	verbose := flag.Bool("v", false, "debug logging")
 	showVersion := flag.Bool("version", false, "print the version and exit")
 	flag.BoolVar(&dumpPackets, "dump", false, "log the ID and size of every Bedrock packet (debugging)")
+	suffix := flag.String("suffix", "", "text appended to every world name in the LAN list (overrides \"suffix\" in the config)")
 	flag.Parse()
 	if *showVersion {
 		fmt.Println("NetherNetProxy", version)
@@ -68,6 +69,9 @@ func main() {
 		log.Error("configuration", "error", err)
 		os.Exit(1)
 	}
+	if *suffix != "" {
+		cfg.Suffix = *suffix
+	}
 	if *check {
 		os.Exit(checkServers(cfg, os.Stdout))
 	}
@@ -81,7 +85,7 @@ func main() {
 		os.Exit(1)
 	}
 	m := &mux{conn: conn, log: log, ctx: ctx, peers: map[uint64]peerEntry{}, worlds: map[uint64]*world{}, rel: newReliability(),
-		sem: make(chan struct{}, maxNegotiations)}
+		sem: make(chan struct{}, maxNegotiations), suffix: cfg.Suffix}
 	go m.pruneLoop()
 
 	for _, wc := range cfg.Worlds {
@@ -107,6 +111,9 @@ type mux struct {
 	worlds map[uint64]*world
 
 	rel *reliability
+
+	// suffix is appended to the world name on every LAN card.
+	suffix string
 
 	// sem bounds simultaneous connection setups; every setup allocates an ICE agent.
 	sem chan struct{}
@@ -257,7 +264,7 @@ func (w *world) refresh() {
 		return
 	}
 	card := serverCard{
-		Name: info.Name, Version: info.Version, Level: info.Level, Nonce: w.nonce,
+		Name: info.Name, Version: info.Version, Level: info.Level + w.m.suffix, Nonce: w.nonce,
 		Protocol: info.Protocol, Players: info.Players, Max: info.MaxPlayers, GameType: info.GameType,
 	}.marshal()
 	w.mu.Lock()

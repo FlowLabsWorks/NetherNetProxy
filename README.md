@@ -216,6 +216,7 @@ For a permanent setup use a JSON file (`config.json` next to the binary, or `-co
 | `worlds[].https` | ask the server for its info over HTTPS (see [HTTPS](#https-for-2670-consoles)) | `false` |
 | `worlds[].name` | label for the log only | `host:port` |
 | `bind` | UDP address for LAN discovery | `:7551` |
+| `suffix` | text appended to every world name in the LAN list, e.g. `" (on proxy)"` to tell the cards apart from the server's own LAN card | – |
 
 Name, version, player count and game mode of each LAN card are read from the server every 30
 seconds, so the cards always match the real server. `-server` and the file can be combined.
@@ -225,6 +226,7 @@ seconds, so the cards always match the real server. `-server` and the file can b
 | `-server host:port` | announce this server (repeatable; no config file needed) |
 | `-config path` | JSON config file (default `config.json`, optional when `-server` is used) |
 | `-check` | query the configured servers once and exit |
+| `-suffix text` | append text to every world name in the LAN list (overrides `suffix` in the file) |
 | `-v` | debug log |
 | `-dump` | log the ID of every Bedrock packet (debugging) |
 | `-version` | print the version and exit |
