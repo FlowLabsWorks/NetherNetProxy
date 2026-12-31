@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `-suffix` flag and `suffix` config key: text appended to every world name in the LAN list.
+
 ### Changed
 
 - README: a firewall on the proxy host has to allow the random UDP port of each join, not only 7551.
