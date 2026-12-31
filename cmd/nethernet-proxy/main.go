@@ -55,8 +55,12 @@ func main() {
 		fmt.Println("NetherNetProxy", version)
 		return
 	}
-	explicit := false
-	flag.Visit(func(f *flag.Flag) { explicit = explicit || f.Name == "config" })
+	// Which flags were given at all, as opposed to left at their default.
+	explicit, suffixSet := false, false
+	flag.Visit(func(f *flag.Flag) {
+		explicit = explicit || f.Name == "config"
+		suffixSet = suffixSet || f.Name == "suffix"
+	})
 
 	level := slog.LevelInfo
 	if *verbose {
@@ -69,7 +73,8 @@ func main() {
 		log.Error("configuration", "error", err)
 		os.Exit(1)
 	}
-	if *suffix != "" {
+	// The flag wins over the file even when empty: -suffix="" switches a configured suffix off.
+	if suffixSet {
 		cfg.Suffix = *suffix
 	}
 	if *check {
