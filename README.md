@@ -103,7 +103,10 @@ NetherNetProxy: a device that insists on HTTPS cannot join such a server at all 
 As of **12 December 2026** devices do not all behave the same way, and this may change with any update:
 
 - An **Xbox** on 26.70 connects with HTTPS only.
-- Other devices, for example an **Android tablet**, do not behave like the Xbox. Do not conclude from
+- A **Nintendo Switch** (original model, not Switch 2) needs HTTPS as well, according to one user
+  report (client 1.26.7x, BDS 1.26.70, proxy 0.2.1): over plain HTTP the console is transferred but
+  never reaches the server and shows the error "Door".
+- Some devices, for example an **Android tablet**, do not behave like the Xbox. Do not conclude from
   one device that another one will work: try every device you use.
 - A **self-signed certificate is not enough** (an Xbox closes the connection). Use a certificate from a
   public authority, for example Let's Encrypt, issued for the host name the devices connect to.
@@ -138,6 +141,19 @@ Reload nginx, restart the server and set `"https": true` for it in the proxy's
 Note that plain HTTP no longer works on that port afterwards, and that players who add the server by
 address have to use the name in the certificate.
 
+**Alternative: a separate TLS port.** nginx can also listen on another port, so `server-ip` stays
+as it is and plain HTTP keeps working on the server port (reported by a user):
+
+```nginx
+server {
+    listen 203.0.113.10:19443 ssl;      # any free TCP port
+    # server_name, certificates and location as above, still proxying to 127.0.0.1:19132
+}
+```
+
+Open TCP 19443 in the firewall and use that port for the server in the proxy's configuration
+(`"port": 19443, "https": true`), even though `server-port` stays 19132.
+
 ## 2. Install
 
 **Pre-built binary** – download the archive for your platform from the
@@ -152,7 +168,7 @@ changed since:
 
 ```sh
 sha256sum -c SHA256SUMS --ignore-missing           # the download is intact
-gh attestation verify nethernet-proxy-v0.2.1-linux-arm64.tar.gz \
+gh attestation verify nethernet-proxy-v0.3.0-linux-arm64.tar.gz \
   --repo FlowLabsWorks/NetherNetProxy           # …and genuine
 ```
 
@@ -216,6 +232,7 @@ For a permanent setup use a JSON file (`config.json` next to the binary, or `-co
 | `worlds[].https` | ask the server for its info over HTTPS (see [HTTPS](#https-for-2670-consoles)) | `false` |
 | `worlds[].name` | label for the log only | `host:port` |
 | `bind` | UDP address for LAN discovery | `:7551` |
+| `suffix` | text appended to every world name in the LAN list, e.g. `" (on proxy)"` to tell the cards apart from the server's own LAN card | – |
 
 Name, version, player count and game mode of each LAN card are read from the server every 30
 seconds, so the cards always match the real server. `-server` and the file can be combined.
@@ -225,6 +242,7 @@ seconds, so the cards always match the real server. `-server` and the file can b
 | `-server host:port` | announce this server (repeatable; no config file needed) |
 | `-config path` | JSON config file (default `config.json`, optional when `-server` is used) |
 | `-check` | query the configured servers once and exit |
+| `-suffix text` | append text to every world name in the LAN list (overrides `suffix` in the file) |
 | `-v` | debug log |
 | `-dump` | log the ID of every Bedrock packet (debugging) |
 | `-version` | print the version and exit |
@@ -301,8 +319,9 @@ small machine, and it needs no open ports towards the internet.
 against your server with its own account on the second join; the proxy never sees or forwards it.
 `online-mode` and the allow-list keep working as before.
 
-**Does it work on PlayStation and Switch?** It uses the same LAN mechanism, but only an Xbox and a
-Windows PC have been tested so far. Reports are welcome – please open an issue.
+**Does it work on PlayStation and Switch?** They use the same LAN mechanism. Only an Xbox and a
+Windows PC are tested by the project; one user reports that joining from a Nintendo Switch (not
+Switch 2) works with HTTPS. Reports are welcome – please open an issue.
 
 **What happens when Minecraft updates?** The proxy replays a few recorded server packets, which can
 change between versions. A workflow checks Mojang's published protocol documentation every four
@@ -356,6 +375,7 @@ The table shows what was actually tried; "not yet tested" means exactly that.
 | 0.1.0 | 26.66 | 1.26.61 | 2225 | ✔ | ✔ |
 | 0.2.0 | 26.70 | 1.26.70 (behind HTTPS) | 2259 | ✔ | ✔ |
 | 0.2.1 | 26.70 | 1.26.70 (behind HTTPS) | 2259 | ✔ | ✔ |
+| 0.3.0 | 26.70 | 1.26.70 (behind HTTPS) | 2259 | not yet tested | not yet tested |
 
 - ✔ means the console or PC joined a server through the proxy and arrived on the real server.
 - 0.1.0-rc2 only updates dependencies (`golang.org/x/crypto`, `golang.org/x/sys`); no code of the
@@ -363,6 +383,7 @@ The table shows what was actually tried; "not yet tested" means exactly that.
 - 0.1.0 also only updates dependencies compared to 0.1.0-rc2 (the `pion` DTLS, SCTP and transport
   modules).
 - 0.2.1 only updates dependencies compared to 0.2.0 (`pion/sctp`, `pion/transport`).
+- 0.3.0 adds the `-suffix` option; the protocol handling is the same as in 0.2.1.
 - The game version that matters is the one of the **client**: it decides which protocol the client
   speaks. The server version only has to be one the client can join.
 - New Minecraft versions, including previews, are checked against Mojang's published protocol
@@ -372,7 +393,7 @@ The table shows what was actually tried; "not yet tested" means exactly that.
 ## Status and limitations
 
 Tested on an **Xbox** and a **Windows PC**, see [Compatibility](#compatibility) for the versions.
-PlayStation and Switch are untested. IPv4 only.
+PlayStation and Switch 2 are untested; for the Switch there is only a user report. IPv4 only.
 
 - **Version coupling.** The few packets the console needs before it accepts a Transfer
   (`StartGame` and friends) are replayed from recordings of one protocol version (`cmd/nethernet-proxy/bedrock.go`). If

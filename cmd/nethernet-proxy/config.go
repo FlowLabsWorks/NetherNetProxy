@@ -18,6 +18,7 @@ type Config struct {
 	Bind   string        `json:"bind"`   // UDP address for LAN discovery, default ":7551"
 	Host   string        `json:"host"`   // default host of the servers below
 	Worlds []WorldConfig `json:"worlds"` // one entry per announced server
+	Suffix string        `json:"suffix"` // appended to every world name in the LAN list
 }
 
 // WorldConfig describes one real server.
