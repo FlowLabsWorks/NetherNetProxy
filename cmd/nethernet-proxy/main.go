@@ -237,6 +237,8 @@ type world struct {
 	nonce string
 	stop  context.CancelFunc // ends the refresh loop
 
+	failures int // refreshes that failed in a row; used by the refresh loop only
+
 	mu   sync.Mutex
 	card []byte
 	negs map[negKey]*negotiation
@@ -260,13 +262,27 @@ func (w *world) currentCard() []byte {
 	return w.card
 }
 
+const (
+	refreshInterval = 30 * time.Second
+	// retryInterval is the wait after the first failure, so that a stopped server does not stay
+	// in the LAN list for another full interval.
+	retryInterval = 5 * time.Second
+	// maxFailures is how many refreshes in a row may fail before the world is withdrawn. One
+	// lost answer does not mean that the server is gone.
+	maxFailures = 2
+)
+
 func (w *world) refreshLoop(ctx context.Context) {
 	for {
 		w.refresh()
+		wait := refreshInterval
+		if w.failures > 0 && w.failures < maxFailures {
+			wait = retryInterval
+		}
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(30 * time.Second):
+		case <-time.After(wait):
 		}
 	}
 }
@@ -276,7 +292,18 @@ func (w *world) refresh() {
 	info, err := fetchInfo(url)
 	if err != nil {
 		w.log.Warn("server info unavailable", "url", url, "error", err)
+		w.failures++
+		if w.failures >= maxFailures {
+			w.withdraw()
+		}
 		return
+	}
+	w.failures = 0
+	if w.cfg.Title != "" {
+		info.Level = w.cfg.Title
+	}
+	if w.cfg.Subtitle != "" {
+		info.Name = w.cfg.Subtitle
 	}
 	card := serverCard{
 		Name: info.Name, Version: info.Version, Level: info.Level + w.m.suffix, Nonce: w.nonce,
@@ -288,6 +315,17 @@ func (w *world) refresh() {
 	w.mu.Unlock()
 	if first {
 		w.log.Info("world announced", "level", info.Level, "version", info.Version, "id", w.id)
+	}
+}
+
+// withdraw takes the world off the LAN list until the server answers again.
+func (w *world) withdraw() {
+	w.mu.Lock()
+	announced := w.card != nil
+	w.card = nil
+	w.mu.Unlock()
+	if announced {
+		w.log.Info("world withdrawn", "id", w.id)
 	}
 }
 
