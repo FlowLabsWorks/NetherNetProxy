@@ -41,16 +41,26 @@ func freshStamp(path string, maxAge time.Duration) fileStamp {
 func resolveWatched(path string, servers []string) (Config, error) {
 	cfg, err := resolveConfig(path, true, servers)
 	if errors.Is(err, os.ErrNotExist) {
-		cfg = Config{}
-		for _, s := range servers {
-			w, err := parseServerArg(s)
-			if err != nil {
-				return cfg, err
-			}
-			cfg.Worlds = append(cfg.Worlds, w)
-		}
-		err = cfg.normalize()
+		return serverArgs(servers)
 	}
+	if errors.Is(err, errNoServers) {
+		err = nil
+	}
+	return cfg, err
+}
+
+// serverArgs is the configuration without a file: only the servers given with -server. They do
+// not age, so they stay announced when the file is missing or too old.
+func serverArgs(servers []string) (Config, error) {
+	var cfg Config
+	for _, s := range servers {
+		w, err := parseServerArg(s)
+		if err != nil {
+			return cfg, err
+		}
+		cfg.Worlds = append(cfg.Worlds, w)
+	}
+	err := cfg.normalize()
 	if errors.Is(err, errNoServers) {
 		err = nil
 	}
@@ -74,8 +84,8 @@ func (m *mux) watchConfig(path string, maxAge time.Duration, last fileStamp, loa
 		}
 		last = now
 		if maxAge > 0 && now == (fileStamp{}) {
-			m.log.Warn("config file is missing or too old, announcing nothing", "max-age", maxAge)
-			m.apply(nil)
+			m.log.Warn("config file is missing or too old, its servers are not announced", "max-age", maxAge)
+			m.apply(m.fixed)
 			continue
 		}
 		cfg, err := load()

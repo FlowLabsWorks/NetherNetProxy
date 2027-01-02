@@ -50,8 +50,8 @@ func main() {
 	showVersion := flag.Bool("version", false, "print the version and exit")
 	flag.BoolVar(&dumpPackets, "dump", false, "log the ID and size of every Bedrock packet (debugging)")
 	suffix := flag.String("suffix", "", "text appended to every world name in the LAN list (overrides \"suffix\" in the config)")
-	watch := flag.Bool("watch", false, "follow changes of the config file; an empty list or a missing file announces nothing")
-	maxAge := flag.Duration("max-age", 0, "with -watch: announce nothing while the config file is older than this (0: any age)")
+	watch := flag.Bool("watch", false, "follow changes of the config file; an empty list or a missing file announces none of its servers")
+	maxAge := flag.Duration("max-age", 0, "with -watch: do not announce the servers of a config file older than this (0: any age)")
 	flag.Parse()
 	if *showVersion {
 		fmt.Println("NetherNetProxy", version)
@@ -100,8 +100,16 @@ func main() {
 		sem: make(chan struct{}, maxNegotiations), suffix: cfg.Suffix}
 	go m.pruneLoop()
 
-	if *watch && *maxAge > 0 && before == (fileStamp{}) {
-		cfg.Worlds = nil
+	if *watch {
+		fixed, err := serverArgs(servers)
+		if err != nil {
+			log.Error("configuration", "error", err)
+			os.Exit(1)
+		}
+		m.fixed = fixed.Worlds
+		if *maxAge > 0 && before == (fileStamp{}) {
+			cfg.Worlds = m.fixed
+		}
 	}
 	m.apply(cfg.Worlds)
 	if *watch {
@@ -125,6 +133,9 @@ type mux struct {
 	worlds map[uint64]*world
 
 	rel *reliability
+
+	// fixed are the servers given with -server, announced even without a usable config file (-watch).
+	fixed []WorldConfig
 
 	// suffix is appended to the world name on every LAN card.
 	suffix string

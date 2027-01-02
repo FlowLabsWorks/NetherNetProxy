@@ -114,6 +114,51 @@ func TestWatchConfig(t *testing.T) {
 	expect("a")
 }
 
+func TestServerArgsStayWithoutFile(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	args := []string{"127.0.0.1:1"}
+	fixed, err := serverArgs(args)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := &mux{log: slog.New(slog.NewTextHandler(io.Discard, nil)), ctx: ctx, worlds: map[uint64]*world{}, fixed: fixed.Worlds}
+	file := filepath.Join(t.TempDir(), "config.json")
+	if err := os.WriteFile(file, []byte(`{"worlds":[{"host":"127.0.0.1","port":2}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	expect := func(want int) {
+		t.Helper()
+		got := -1
+		for end := time.Now().Add(10 * time.Second); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+			m.mu.RLock()
+			got = len(m.worlds)
+			m.mu.RUnlock()
+			if got == want {
+				return
+			}
+		}
+		t.Fatalf("%d worlds announced, want %d", got, want)
+	}
+	const maxAge = time.Minute
+	go m.watchConfig(file, maxAge, fileStamp{}, func() (Config, error) { return resolveWatched(file, args) })
+	expect(2)
+	old := time.Now().Add(-2 * maxAge)
+	if err := os.Chtimes(file, old, old); err != nil {
+		t.Fatal(err)
+	}
+	expect(1)
+	now := time.Now()
+	if err := os.Chtimes(file, now, now); err != nil {
+		t.Fatal(err)
+	}
+	expect(2)
+	if err := os.Remove(file); err != nil {
+		t.Fatal(err)
+	}
+	expect(1)
+}
+
 func TestOldListAnnouncesNothing(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
