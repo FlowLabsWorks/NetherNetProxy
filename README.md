@@ -237,7 +237,8 @@ For a permanent setup use a JSON file (`config.json` next to the binary, or `-co
 | `suffix` | text appended to every world name in the LAN list, e.g. `" (on proxy)"` to tell the cards apart from the server's own LAN card | – |
 
 Name, version, player count and game mode of each LAN card are read from the server every 30
-seconds, so the cards always match the real server. `-server` and the file can be combined.
+seconds, so the cards always match the real server. A server that stops answering leaves the list and
+returns when it answers again. `-server` and the file can be combined.
 
 | Flag | Meaning |
 | --- | --- |
