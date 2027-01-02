@@ -25,6 +25,17 @@ func stampOf(path string) fileStamp {
 	return fileStamp{info.ModTime(), info.Size()}
 }
 
+// freshStamp is stampOf, with a file older than maxAge counted as missing (0: any age). The program
+// that keeps the list has to write it again within that time, even unchanged: if it stops, its last
+// list says nothing about the servers any more.
+func freshStamp(path string, maxAge time.Duration) fileStamp {
+	s := stampOf(path)
+	if maxAge > 0 && time.Since(s.modified) > maxAge {
+		return fileStamp{}
+	}
+	return s
+}
+
 // resolveWatched is resolveConfig for -watch, where a list without servers is not an error: a
 // missing file counts as an empty one.
 func resolveWatched(path string, servers []string) (Config, error) {
@@ -48,7 +59,7 @@ func resolveWatched(path string, servers []string) (Config, error) {
 
 // watchConfig applies the server list again whenever the file changes. Polling also notices a
 // file that is replaced by a rename. A file that cannot be read changes nothing.
-func (m *mux) watchConfig(path string, last fileStamp, load func() (Config, error)) {
+func (m *mux) watchConfig(path string, maxAge time.Duration, last fileStamp, load func() (Config, error)) {
 	t := time.NewTicker(watchInterval)
 	defer t.Stop()
 	for {
@@ -57,11 +68,16 @@ func (m *mux) watchConfig(path string, last fileStamp, load func() (Config, erro
 			return
 		case <-t.C:
 		}
-		now := stampOf(path)
+		now := freshStamp(path, maxAge)
 		if now == last {
 			continue
 		}
 		last = now
+		if maxAge > 0 && now == (fileStamp{}) {
+			m.log.Warn("config file is missing or too old, announcing nothing", "max-age", maxAge)
+			m.apply(nil)
+			continue
+		}
 		cfg, err := load()
 		if err != nil {
 			m.log.Warn("configuration not applied, keeping the current servers", "error", err)

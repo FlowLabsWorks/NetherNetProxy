@@ -244,6 +244,7 @@ seconds, so the cards always match the real server. `-server` and the file can b
 | `-check` | query the configured servers once and exit |
 | `-suffix text` | append text to every world name in the LAN list (overrides `suffix` in the file) |
 | `-watch` | follow changes of the config file: servers are added, changed and removed while the proxy runs. An empty list or a missing file announces nothing, a file that cannot be read changes nothing. `bind` and `suffix` are read at start only |
+| `-max-age 1m` | with `-watch`: announce nothing while the config file is older than this, for a list that another program writes again regularly |
 | `-v` | debug log |
 | `-dump` | log the ID of every Bedrock packet (debugging) |
 | `-version` | print the version and exit |

@@ -9,7 +9,8 @@ All notable changes to this project are documented here. The format follows
 ### Added
 
 - `-watch`: follow changes of the config file, for a server list that another program keeps. An empty
-  list or a missing file announces nothing.
+  list or a missing file announces nothing. With `-max-age`, neither does a file that has not been
+  written for that long.
 
 ## [0.3.0] - 2026-12-31
 

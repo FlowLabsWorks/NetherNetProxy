@@ -51,6 +51,7 @@ func main() {
 	flag.BoolVar(&dumpPackets, "dump", false, "log the ID and size of every Bedrock packet (debugging)")
 	suffix := flag.String("suffix", "", "text appended to every world name in the LAN list (overrides \"suffix\" in the config)")
 	watch := flag.Bool("watch", false, "follow changes of the config file; an empty list or a missing file announces nothing")
+	maxAge := flag.Duration("max-age", 0, "with -watch: announce nothing while the config file is older than this (0: any age)")
 	flag.Parse()
 	if *showVersion {
 		fmt.Println("NetherNetProxy", version)
@@ -73,7 +74,7 @@ func main() {
 	if *watch {
 		load = func() (Config, error) { return resolveWatched(*configPath, servers) }
 	}
-	before := stampOf(*configPath)
+	before := freshStamp(*configPath, *maxAge)
 	cfg, err := load()
 	if err != nil {
 		log.Error("configuration", "error", err)
@@ -99,9 +100,12 @@ func main() {
 		sem: make(chan struct{}, maxNegotiations), suffix: cfg.Suffix}
 	go m.pruneLoop()
 
+	if *watch && *maxAge > 0 && before == (fileStamp{}) {
+		cfg.Worlds = nil
+	}
 	m.apply(cfg.Worlds)
 	if *watch {
-		go m.watchConfig(*configPath, before, load)
+		go m.watchConfig(*configPath, *maxAge, before, load)
 	}
 	log.Info("announcing worlds on LAN", "version", version, "bind", cfg.Bind, "worlds", len(cfg.Worlds))
 	go m.run()
