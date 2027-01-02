@@ -29,6 +29,10 @@ type WorldConfig struct {
 	// HTTPS asks for the server info over TLS. Minecraft 26.70 consoles only connect to servers
 	// that offer it (Bedrock speaks plain HTTP, so a TLS proxy has to sit in front of it).
 	HTTPS bool `json:"https,omitempty"`
+	// Title and Subtitle replace the level name (the large line) and the server name on the LAN
+	// card. Empty keeps what the server reports.
+	Title    string `json:"title,omitempty"`
+	Subtitle string `json:"subtitle,omitempty"`
 }
 
 // serverInfo is the answer of GET /v1/join on a NetherNet Bedrock server.

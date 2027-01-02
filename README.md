@@ -231,6 +231,8 @@ For a permanent setup use a JSON file (`config.json` next to the binary, or `-co
 | `worlds[].host` | host for this world only | `host` |
 | `worlds[].https` | ask the server for its info over HTTPS (see [HTTPS](#https-for-2670-consoles)) | `false` |
 | `worlds[].name` | label for the log only | `host:port` |
+| `worlds[].title` | large line of the LAN card | the server's level name |
+| `worlds[].subtitle` | server name on the LAN card; the game may put its own words around it | the server's name |
 | `bind` | UDP address for LAN discovery | `:7551` |
 | `suffix` | text appended to every world name in the LAN list, e.g. `" (on proxy)"` to tell the cards apart from the server's own LAN card | – |
 
