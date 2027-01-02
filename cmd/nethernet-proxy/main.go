@@ -289,6 +289,12 @@ func (w *world) refresh() {
 		return
 	}
 	w.failures = 0
+	if w.cfg.Title != "" {
+		info.Level = w.cfg.Title
+	}
+	if w.cfg.Subtitle != "" {
+		info.Name = w.cfg.Subtitle
+	}
 	card := serverCard{
 		Name: info.Name, Version: info.Version, Level: info.Level + w.m.suffix, Nonce: w.nonce,
 		Protocol: info.Protocol, Players: info.Players, Max: info.MaxPlayers, GameType: info.GameType,
