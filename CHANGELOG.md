@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- A server that stops answering leaves the LAN list (after two failed refreshes, about 35 seconds)
+  and returns when it answers again. Its last card used to stay until the proxy was restarted.
+
 ## [0.3.0] - 2026-12-31
 
 ### Added
