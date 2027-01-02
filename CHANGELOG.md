@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `-watch`: follow changes of the config file, for a server list that another program keeps. An empty
+  list or a missing file announces nothing.
+
 ## [0.3.0] - 2026-12-31
 
 ### Added

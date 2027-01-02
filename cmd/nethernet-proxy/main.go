@@ -50,6 +50,7 @@ func main() {
 	showVersion := flag.Bool("version", false, "print the version and exit")
 	flag.BoolVar(&dumpPackets, "dump", false, "log the ID and size of every Bedrock packet (debugging)")
 	suffix := flag.String("suffix", "", "text appended to every world name in the LAN list (overrides \"suffix\" in the config)")
+	watch := flag.Bool("watch", false, "follow changes of the config file; an empty list or a missing file announces nothing")
 	flag.Parse()
 	if *showVersion {
 		fmt.Println("NetherNetProxy", version)
@@ -68,7 +69,12 @@ func main() {
 	}
 	log := slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: level}))
 
-	cfg, err := resolveConfig(*configPath, explicit, servers)
+	load := func() (Config, error) { return resolveConfig(*configPath, explicit, servers) }
+	if *watch {
+		load = func() (Config, error) { return resolveWatched(*configPath, servers) }
+	}
+	before := stampOf(*configPath)
+	cfg, err := load()
 	if err != nil {
 		log.Error("configuration", "error", err)
 		os.Exit(1)
@@ -93,10 +99,9 @@ func main() {
 		sem: make(chan struct{}, maxNegotiations), suffix: cfg.Suffix}
 	go m.pruneLoop()
 
-	for _, wc := range cfg.Worlds {
-		w := newWorld(m, wc)
-		m.worlds[w.id] = w
-		go w.refreshLoop(ctx)
+	m.apply(cfg.Worlds)
+	if *watch {
+		go m.watchConfig(*configPath, before, load)
 	}
 	log.Info("announcing worlds on LAN", "version", version, "bind", cfg.Bind, "worlds", len(cfg.Worlds))
 	go m.run()
@@ -226,6 +231,7 @@ type world struct {
 	id    uint64
 	log   *slog.Logger
 	nonce string
+	stop  context.CancelFunc // ends the refresh loop
 
 	mu   sync.Mutex
 	card []byte
