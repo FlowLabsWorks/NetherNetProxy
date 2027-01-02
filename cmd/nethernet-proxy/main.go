@@ -50,6 +50,8 @@ func main() {
 	showVersion := flag.Bool("version", false, "print the version and exit")
 	flag.BoolVar(&dumpPackets, "dump", false, "log the ID and size of every Bedrock packet (debugging)")
 	suffix := flag.String("suffix", "", "text appended to every world name in the LAN list (overrides \"suffix\" in the config)")
+	watch := flag.Bool("watch", false, "follow changes of the config file; an empty list or a missing file announces none of its servers")
+	maxAge := flag.Duration("max-age", 0, "with -watch: do not announce the servers of a config file older than this (0: any age)")
 	flag.Parse()
 	if *showVersion {
 		fmt.Println("NetherNetProxy", version)
@@ -68,7 +70,12 @@ func main() {
 	}
 	log := slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: level}))
 
-	cfg, err := resolveConfig(*configPath, explicit, servers)
+	load := func() (Config, error) { return resolveConfig(*configPath, explicit, servers) }
+	if *watch {
+		load = func() (Config, error) { return resolveWatched(*configPath, servers) }
+	}
+	before := freshStamp(*configPath, *maxAge)
+	cfg, err := load()
 	if err != nil {
 		log.Error("configuration", "error", err)
 		os.Exit(1)
@@ -93,10 +100,20 @@ func main() {
 		sem: make(chan struct{}, maxNegotiations), suffix: cfg.Suffix}
 	go m.pruneLoop()
 
-	for _, wc := range cfg.Worlds {
-		w := newWorld(m, wc)
-		m.worlds[w.id] = w
-		go w.refreshLoop(ctx)
+	if *watch {
+		fixed, err := serverArgs(servers)
+		if err != nil {
+			log.Error("configuration", "error", err)
+			os.Exit(1)
+		}
+		m.fixed = fixed.Worlds
+		if *maxAge > 0 && before == (fileStamp{}) {
+			cfg.Worlds = m.fixed
+		}
+	}
+	m.apply(cfg.Worlds)
+	if *watch {
+		go m.watchConfig(*configPath, *maxAge, before, load)
 	}
 	log.Info("announcing worlds on LAN", "version", version, "bind", cfg.Bind, "worlds", len(cfg.Worlds))
 	go m.run()
@@ -116,6 +133,9 @@ type mux struct {
 	worlds map[uint64]*world
 
 	rel *reliability
+
+	// fixed are the servers given with -server, announced even without a usable config file (-watch).
+	fixed []WorldConfig
 
 	// suffix is appended to the world name on every LAN card.
 	suffix string
@@ -226,6 +246,7 @@ type world struct {
 	id    uint64
 	log   *slog.Logger
 	nonce string
+	stop  context.CancelFunc // ends the refresh loop
 
 	failures int // refreshes that failed in a row; used by the refresh loop only
 

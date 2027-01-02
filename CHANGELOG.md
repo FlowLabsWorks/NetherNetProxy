@@ -10,6 +10,9 @@ All notable changes to this project are documented here. The format follows
 
 - `title` and `subtitle` per server: text shown on its LAN card instead of the level name and the
   server name it reports.
+- `-watch`: follow changes of the config file, for a server list that another program keeps. An empty
+  list or a missing file announces none of its servers, and with `-max-age` neither does a file that
+  has not been written for that long. Servers given with `-server` stay announced.
 
 ### Fixed
 

@@ -65,13 +65,15 @@ func parseServerArg(arg string) (WorldConfig, error) {
 	return WorldConfig{Host: host, Port: uint16(port)}, nil
 }
 
+var errNoServers = errors.New("no servers configured")
+
 // normalize fills defaults and validates the configuration.
 func (c *Config) normalize() error {
 	if c.Bind == "" {
 		c.Bind = ":7551"
 	}
 	if len(c.Worlds) == 0 {
-		return errors.New("no servers configured")
+		return errNoServers
 	}
 	seen := map[string]bool{}
 	for i := range c.Worlds {
